@@ -1,70 +1,61 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
-import authService from '../services/authService';
+import { createContext, useState, useContext, useEffect } from 'react';
+import auth from '../services/authService';
+import { message } from '../utils/api';
 
 const AuthContext = createContext(null);
+export const useAuth = () => useContext(AuthContext);
 
-export const AuthProvider = ({ children }) => {
+export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(localStorage.getItem('token'));
-  const [loading, setLoading] = useState(true);
-
+  const [checking, setChecking] = useState(!!localStorage.getItem('token'));
+  const [error, setError] = useState('');
   useEffect(() => {
-    
-    const storedToken = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
-    
-    if (storedToken && storedUser) {
-      setToken(storedToken);
-      setUser(JSON.parse(storedUser));
+    function sessionChanged(event) {
+      if (event.key === 'token' || event.key === null) window.location.reload();
     }
-    
-    setLoading(false);
+    window.addEventListener('storage', sessionChanged);
+    return () => window.removeEventListener('storage', sessionChanged);
   }, []);
-
-  const login = async (email, password) => {
-    const response = await authService.login(email, password);
-    setToken(response.token);
-    setUser(response.user);
-    localStorage.setItem('token', response.token);
-    localStorage.setItem('user', JSON.stringify(response.user));
-    return response;
-  };
-
-  const register = async (name, email, password) => {
-    const response = await authService.register(name, email, password);
-    setToken(response.token);
-    setUser(response.user);
-    localStorage.setItem('token', response.token);
-    localStorage.setItem('user', JSON.stringify(response.user));
-    return response;
-  };
-
-  const logout = () => {
-    setToken(null);
-    setUser(null);
+  useEffect(() => {
+    if (!checking) return;
+    let active = true;
+    auth
+      .getCurrentUser()
+      .then(({ user }) => {
+        if (active) {
+          setUser(user);
+          setChecking(false);
+        }
+      })
+      .catch((err) => {
+        if (active) setError(message(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, [checking]);
+  function signIn({ user, token }) {
+    localStorage.setItem('token', token);
+    setUser(user);
+  }
+  function logout() {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-  };
-
-  const value = {
-    user,
-    token,
-    loading,
-    login,
-    register,
-    logout,
-    isAuthenticated: !!token
-  };
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-};
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
+    setUser(null);
+    setChecking(false);
   }
-  return context;
-};
-
-export default AuthContext;
+  if (checking)
+    return (
+      <main className="center">
+        {error ? (
+          <section role="alert">
+            {error} <button onClick={() => location.reload()}>Retry</button>{' '}
+            <button onClick={logout}>Sign out</button>
+          </section>
+        ) : (
+          'Opening workspace…'
+        )}
+      </main>
+    );
+  return <AuthContext.Provider value={{ user, signIn, logout }}>{children}</AuthContext.Provider>;
+}

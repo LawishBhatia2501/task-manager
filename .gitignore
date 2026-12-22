@@ -40,3 +40,7 @@ Thumbs.db
 # Misc
 .cache/
 .temp/
+
+# Browser tests
+test-results/
+playwright-report/

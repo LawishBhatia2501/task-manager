@@ -1,115 +1,155 @@
-import React, { useState, useEffect } from 'react';
-import taskService from '../services/taskService';
-import { handleApiError } from '../utils/errorHandler';
-import TaskCard from '../components/TaskCard';
-import CreateTask from '../components/CreateTask';
-import Modal from '../components/Modal';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { List, Columns3, Search, UserPlus, UserMinus } from 'lucide-react';
+import { Avatar, Empty, overdue, statuses } from '../components/Common';
+import Task from '../components/Task';
 
-const FILTERS = [
-  { key: 'all',        label: 'All' },
-  { key: 'todo',       label: 'To Do',       status: 'To Do' },
-  { key: 'inprogress', label: 'In Progress',  status: 'In Progress' },
-  { key: 'done',       label: 'Done',         status: 'Done' },
-];
-
-export default function Tasks() {
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [showCreate, setShowCreate] = useState(false);
-  const [filter, setFilter] = useState('all');
-
-  useEffect(() => { load(); }, []);
-
-  const load = async () => {
-    try {
-      setLoading(true);
-      const res = await taskService.getTasks();
-      setTasks(res.tasks || res.data || []);
-    } catch (err) {
-      setError(handleApiError(err).message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const filtered = tasks.filter(t => {
-    const f = FILTERS.find(f => f.key === filter);
-    return !f?.status || t.status === f.status;
-  });
-
-  const count = key => {
-    const f = FILTERS.find(f => f.key === key);
-    return !f?.status ? tasks.length : tasks.filter(t => t.status === f.status).length;
-  };
-
-  if (loading) return (
-    <div className="flex items-center justify-center min-h-screen">
-      <div className="w-5 h-5 rounded-full border-2 border-t-indigo-500 border-r-indigo-500 border-b-transparent border-l-transparent animate-spin" />
-    </div>
-  );
-
+function Team({ project, open }) {
+  const admin = project.role === 'Admin';
   return (
-    <div className="px-4 py-6 sm:p-8 max-w-6xl mx-auto w-full animate-fade-in">
-
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold" style={{ color: 'var(--text-1)' }}>Tasks</h1>
-          <p className="text-sm sm:text-base" style={{ color: 'var(--text-3)' }}>{tasks.length} total</p>
-        </div>
-        <button onClick={() => setShowCreate(true)} className="btn-primary px-4 py-2.5 text-sm sm:text-base">
-          New task
-        </button>
-      </div>
-
-      {error && (
-        <div className="mb-5 px-3 py-2.5 rounded-lg text-base"
-          style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', color: '#f87171' }}>
-          {error}
-        </div>
-      )}
-
-      
-      <div className="flex gap-0 mb-5 border-b overflow-x-auto" style={{ borderColor: 'var(--line)' }}>
-        {FILTERS.map(({ key, label }) => (
-          <button key={key} onClick={() => setFilter(key)}
-            className="px-3 py-2.5 text-sm sm:text-base font-medium transition-colors relative whitespace-nowrap flex-shrink-0"
-            style={{ color: filter === key ? 'var(--text-1)' : 'var(--text-3)' }}>
-            {label}
-            <span className="ml-1 text-xs sm:text-sm" style={{ color: 'var(--text-3)' }}>{count(key)}</span>
-            {filter === key && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5" style={{ background: 'var(--accent)' }} />
-            )}
+    <section className="panel team">
+      <header>
+        <h2>Team · {project.members.length}</h2>
+        {admin && (
+          <button className="text" onClick={() => open({ type: 'member' })}>
+            <UserPlus />
+            Add member
           </button>
-        ))}
-      </div>
-
-      {filtered.length === 0 ? (
-        <div className="card p-10 text-center">
-          <p className="text-base mb-3" style={{ color: 'var(--text-3)' }}>
-            {filter === 'all' ? 'No tasks yet' : `No ${FILTERS.find(f => f.key === filter)?.label} tasks`}
-          </p>
-          <button onClick={() => setShowCreate(true)} className="btn-primary px-4 py-2">
-            Create a task
-          </button>
+        )}
+      </header>
+      {project.members.map((m) => (
+        <div key={m.id} className="profile">
+          <Avatar name={m.name} />
+          <div>
+            <b>{m.name}</b>
+            <small>{m.email}</small>
+          </div>
+          {m.id === project.adminId ? (
+            <small>Admin</small>
+          ) : (
+            admin && (
+              <button
+                className="icon"
+                title="Remove member"
+                aria-label={'Remove ' + m.name}
+                onClick={() => open({ type: 'remove', member: m })}
+              >
+                <UserMinus />
+              </button>
+            )
+          )}
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filtered.map(task => (
-            <TaskCard key={task._id} task={task} onTaskUpdated={load} showProject />
+      ))}
+    </section>
+  );
+}
+export default function Tasks(props) {
+  const { tasks, project, open, create, managed } = props;
+  const [params, setParams] = useSearchParams();
+  const status = params.get('status') || 'all';
+  const [board, setBoard] = useState(false);
+  const [search, setSearch] = useState('');
+  const filtered = tasks.filter(
+    (t) =>
+      (status === 'all' || t.status === status || (status === 'overdue' && overdue(t))) &&
+      [t.title, t.description, t.assignee?.name, t.project.name]
+        .join(' ')
+        .toLowerCase()
+        .includes(search.trim().toLowerCase())
+  );
+  return (
+    <>
+      <h1>{project?.name || 'My tasks'}</h1>
+      <p>
+        {project
+          ? project.role + ' · ' + project.members.length + ' on the team'
+          : 'Your assignments and tasks in projects you manage.'}
+      </p>
+      <div className="tools">
+        <div className="field">
+          <Search />
+          <input
+            aria-label="Search tasks"
+            type="search"
+            placeholder="Search tasks…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <select
+          aria-label="Filter by status"
+          value={status}
+          onChange={(e) => setParams({ status: e.target.value })}
+        >
+          <option value="all">All statuses</option>
+          {statuses.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+          <option value="overdue">Overdue</option>
+        </select>
+        <div className="toggle">
+          {[
+            [false, List, 'List'],
+            [true, Columns3, 'Board'],
+          ].map(([value, Icon, label]) => (
+            <button key={label} aria-pressed={board === value} onClick={() => setBoard(value)}>
+              <Icon />
+              {label}
+            </button>
           ))}
         </div>
-      )}
-
-      {showCreate && (
-        <Modal onClose={() => setShowCreate(false)}>
-          <div className="card w-full animate-fade-in" style={{ width: 'min(440px, calc(100vw - 32px))', maxHeight: '90vh', overflowY: 'auto' }}>
-            <div className="p-5">
-              <CreateTask onTaskCreated={() => { load(); setShowCreate(false); }} onClose={() => setShowCreate(false)} />
-            </div>
+      </div>
+      {!filtered.length ? (
+        <section className="panel">
+          <Empty title={tasks.length ? 'No matching tasks' : 'No tasks yet'}>
+            {tasks.length ? (
+              <button
+                className="text"
+                onClick={() => {
+                  setSearch('');
+                  setParams({});
+                }}
+              >
+                Clear filters
+              </button>
+            ) : (
+              project?.role !== 'Member' && (
+                <button className="text" onClick={create}>
+                  {managed.length ? 'Create a task' : 'Create a project'}
+                </button>
+              )
+            )}
+          </Empty>
+        </section>
+      ) : board ? (
+        <div className="board">
+          {statuses.map((s) => {
+            const group = filtered.filter((t) => t.status === s);
+            return (
+              <section key={s}>
+                <h3>
+                  {s} · {group.length}
+                </h3>
+                {group.map((t) => (
+                  <Task {...props} board task={t} key={t.id} />
+                ))}
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <section className="panel">
+          <div className="task row labels">
+            {['Task', 'Priority', 'Due date', 'Assignee', 'Status', ''].map((s) => (
+              <span key={s}>{s}</span>
+            ))}
           </div>
-        </Modal>
+          {filtered.map((t) => (
+            <Task {...props} task={t} key={t.id} />
+          ))}
+        </section>
       )}
-    </div>
+      {project && <Team {...props} />}
+    </>
   );
 }
