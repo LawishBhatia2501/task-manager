@@ -106,6 +106,16 @@ npm run e2e
 
 ## Deployment
 
+### Vercel
+
+Use the repository root with the **Other** preset and keep the build settings in [vercel.json](vercel.json). The React bundle and Express function share one origin. The frontend uses `/api` by default. Existing projects rooted in `frontend/` must allow source files outside that directory so the function can import the backend.
+
+In Vercel project settings, add a persistent `MONGODB_URI` for a hosted MongoDB database and a strong random `JWT_SECRET` for Production. Leave `VITE_API_URL` and `FRONTEND_URL` unset for a single origin. Redeploy after changing environment variables. Keep preview databases and secrets separate from production.
+
+The [production smoke test](.github/workflows/production.yml) checks the dashboard route, compiled bundle, database health, and anonymous access restrictions after a successful primary deployment. It can also be run manually from GitHub Actions.
+
+### Node service
+
 For a single Node service, use the repository root, build with `npm run setup && npm run build` and start with `npm start`. Set `NODE_ENV=production`, a private `JWT_SECRET` and a persistent `MONGODB_URI`. The server also accepts Railway's `MONGO_URL` and the host's `PORT`. Use HTTPS and configure the health check at `/api/health`.
 
 For separate services, set `VITE_API_URL` to the full backend URL including `/api` **before building** the frontend. Set `FRONTEND_URL` to the frontend origin on the backend. Keep database credentials and signing keys out of the client.

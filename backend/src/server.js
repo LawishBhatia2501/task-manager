@@ -2,14 +2,15 @@ const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
-const production = process.env.NODE_ENV === 'production';
+const onVercel = process.env.VERCEL === '1';
+const production = onVercel || process.env.NODE_ENV === 'production';
 const web = process.argv.includes('--web');
 process.env.MONGODB_URI ||= process.env.MONGO_URL || process.env.MONGODB_URL || '';
-if (production && (!process.env.MONGODB_URI || !process.env.JWT_SECRET)) {
+if (production && !onVercel && (!process.env.MONGODB_URI || !process.env.JWT_SECRET)) {
   throw new Error('Configure MONGODB_URI and JWT_SECRET before starting in production');
 }
-process.env.MONGODB_URI ||= 'mongodb://127.0.0.1:27018/taskflow';
-if (!process.env.JWT_SECRET) {
+if (!production) process.env.MONGODB_URI ||= 'mongodb://127.0.0.1:27018/taskflow';
+if (!production && !process.env.JWT_SECRET) {
   process.env.JWT_SECRET = randomBytes(48).toString('hex');
   console.warn('Using a temporary development key. Sessions expire when the API restarts.');
 }
@@ -24,7 +25,26 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(helmetConfig);
-if (!web || process.env.FRONTEND_URL) app.use(cors(getCorsOptions()));
+if ((!web && !onVercel) || process.env.FRONTEND_URL) app.use(cors(getCorsOptions()));
+
+if (onVercel) {
+  app.set('trust proxy', 1);
+  app.use('/api', async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) {
+      return res
+        .status(503)
+        .json({ status: 'unhealthy', error: { message: 'Server configuration incomplete' } });
+    }
+    try {
+      await connectDatabase();
+    } catch (error) {
+      console.error('MongoDB unavailable:', error.name);
+      return res.status(503).json({ status: 'unhealthy', error: { message: 'Database unavailable' } });
+    }
+    next();
+  });
+}
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -80,12 +100,12 @@ const startServer = async () => {
       console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
     });
   } catch (error) {
-    console.error('Failed to start server:', error);
+    console.error('Failed to start server. Check MongoDB connectivity:', error.name);
     process.exit(1);
   }
 };
 
-if (require.main === module) {
+if (require.main === module && !onVercel) {
   startServer();
 }
 

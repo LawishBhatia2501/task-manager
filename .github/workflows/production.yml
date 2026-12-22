@@ -1,0 +1,43 @@
+name: Production smoke test
+on:
+  deployment_status:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+      github.event.deployment.environment == 'Production – task-manager')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      SITE: https://task-manager-lawish1.vercel.app
+    steps:
+      - name: Verify dashboard deep link and JavaScript bundle
+        run: |
+          curl -fsS --retry 3 --max-time 15 "$SITE/dashboard" -o index.html
+          grep -q '<title>TaskFlow' index.html
+          asset=$(grep -oE '/assets/index-[a-zA-Z0-9_-]+\.js' index.html | head -1)
+          test -n "$asset"
+          curl -fsS --max-time 20 "$SITE$asset" -o app.js
+          grep -q TaskFlow app.js
+      - name: Verify server configuration and MongoDB readiness
+        run: |
+          curl -sS --retry 2 --max-time 20 "$SITE/api/health" -o health.json -w '%{http_code}' > code
+          if ! jq -e '.status=="healthy" and .database=="connected"' health.json >/dev/null 2>&1 || ! grep -qx 200 code; then
+            if grep -q 'Server configuration incomplete' health.json; then
+              echo "::error::Check production MONGODB_URI and JWT_SECRET in Vercel."
+            elif grep -q 'Database unavailable' health.json; then
+              echo "::error::Check MongoDB connectivity from the Vercel function."
+            else
+              echo "::error::Expected healthy API response. HTTP $(cat code)."
+            fi
+            exit 1
+          fi
+      - name: Verify private routes reject anonymous requests
+        run: |
+          code=$(curl -sS --max-time 20 "$SITE/api/tasks" -o tasks.json -w '%{http_code}')
+          test "$code" = 401
+          jq -e '.error.type=="AuthenticationError"' tasks.json

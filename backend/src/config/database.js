@@ -1,48 +1,24 @@
 const mongoose = require('mongoose');
 
-const connectDatabase = async () => {
-  try {
-    const options = {
-      
-      maxPoolSize: 10,
-      minPoolSize: 2,
-      socketTimeoutMS: 45000,
-      serverSelectionTimeoutMS: 5000,
-    };
-
-    await mongoose.connect(process.env.MONGODB_URI, options);
-
-    console.log(`MongoDB connected successfully: ${mongoose.connection.host}`);
-
-    
-    mongoose.connection.on('error', (err) => {
-      console.error('MongoDB connection error:', err);
-    });
-
-    mongoose.connection.on('disconnected', () => {
-      console.warn('MongoDB disconnected. Attempting to reconnect...');
-    });
-
-    mongoose.connection.on('reconnected', () => {
-      console.log('MongoDB reconnected successfully');
-    });
-
-  } catch (error) {
-    console.error('MongoDB connection failed:', error.message);
-    process.exit(1);
+// Concurrent cold-start requests share a single connection attempt. A failed
+// attempt must not leave a rejected promise cached for later requests.
+let connecting;
+async function connectDatabase() {
+  if (mongoose.connection.readyState === 1) return;
+  if (!connecting) {
+    connecting = mongoose
+      .connect(process.env.MONGODB_URI, {
+        maxPoolSize: process.env.VERCEL ? 5 : 10,
+        minPoolSize: 0,
+        maxIdleTimeMS: 60000,
+        socketTimeoutMS: 20000,
+        serverSelectionTimeoutMS: 5000,
+      })
+      .finally(() => {
+        connecting = undefined;
+      });
   }
-};
+  await connecting;
+}
 
-const closeDatabase = async () => {
-  try {
-    await mongoose.connection.close();
-    console.log('MongoDB connection closed');
-  } catch (error) {
-    console.error('Error closing MongoDB connection:', error.message);
-  }
-};
-
-module.exports = {
-  connectDatabase,
-  closeDatabase
-};
+module.exports = { connectDatabase, closeDatabase: () => mongoose.disconnect() };
