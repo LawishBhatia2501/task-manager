@@ -29,30 +29,29 @@ if (!web || process.env.FRONTEND_URL) app.use(cors(getCorsOptions()));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-
-
 app.get('/api/health', (req, res) => {
   const dbState = mongoose.connection.readyState;
-  
+
   if (dbState === 1) {
     res.status(200).json({
       status: 'healthy',
       timestamp: new Date().toISOString(),
-      database: 'connected'
+      database: 'connected',
     });
   } else {
     res.status(503).json({
       status: 'unhealthy',
       timestamp: new Date().toISOString(),
-      database: 'disconnected'
+      database: 'disconnected',
     });
   }
 });
 
 app.use('/api', apiLimiter);
-if (!web) app.get('/', (req, res) => {
-  res.json({ message: 'Team Task Manager API' });
-});
+if (!web)
+  app.get('/', (req, res) => {
+    res.json({ message: 'Team Task Manager API' });
+  });
 
 const authRoutes = require('./routes/auth');
 const projectRoutes = require('./routes/projects');
@@ -75,7 +74,7 @@ app.use(errorHandler);
 const startServer = async () => {
   try {
     await connectDatabase();
-    
+
     app.listen(PORT, () => {
       console.log(`Server is running on port ${PORT}`);
       console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);

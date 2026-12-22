@@ -12,27 +12,47 @@ let server, owner, member, project, task;
 
 async function api(path, token, method = 'GET', body, status = 200) {
   const res = await fetch('http://127.0.0.1:' + server.address().port + '/api' + path, {
-    method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
-    body: JSON.stringify(body)
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+    body: JSON.stringify(body),
   });
   const data = await res.json();
   assert.equal(res.status, status, method + ' ' + path + ': ' + (data.error?.message || res.status));
   return data;
 }
 
-const credentials = name => ({ name, email: name + '@example.org', password: 'test-only-password' });
+const credentials = (name) => ({ name, email: name + '@example.org', password: 'test-only-password' });
 
 before(async () => {
-  await mongoose.connect(process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27018', { dbName, serverSelectionTimeoutMS: 5000 });
+  await mongoose.connect(process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27018', {
+    dbName,
+    serverSelectionTimeoutMS: 5000,
+  });
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   owner = await api('/auth/register', null, 'POST', credentials('Alex'), 201);
   member = await api('/auth/register', null, 'POST', credentials('Rae'), 201);
   project = (await api('/projects', owner.token, 'POST', { name: 'Website' }, 201)).project;
-  await api('/projects/' + project.id + '/members', owner.token, 'POST', { userEmail: member.user.email }, 201);
-  const create = (token, projectId) => api('/tasks', token, 'POST', {
-    projectId, title: 'Publish', priority: 'High', dueDate: new Date().toISOString().slice(0, 10)
-  }, 201);
+  await api(
+    '/projects/' + project.id + '/members',
+    owner.token,
+    'POST',
+    { userEmail: member.user.email },
+    201
+  );
+  const create = (token, projectId) =>
+    api(
+      '/tasks',
+      token,
+      'POST',
+      {
+        projectId,
+        title: 'Publish',
+        priority: 'High',
+        dueDate: new Date().toISOString().slice(0, 10),
+      },
+      201
+    );
   task = (await create(owner.token, project.id)).task;
   await api('/tasks/' + task.id + '/assign', owner.token, 'PUT', { assigneeId: member.user.id });
   const personal = await api('/projects', member.token, 'POST', { name: 'Personal' }, 201);
@@ -40,7 +60,8 @@ before(async () => {
 });
 after(async () => {
   server?.close();
-  if (mongoose.connection.name === dbName && mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase();
+  if (mongoose.connection.name === dbName && mongoose.connection.readyState === 1)
+    await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
 });
 
@@ -90,7 +111,7 @@ test('admins can create with an assignee, edit, unassign and delete', async () =
   const edit = { ...data, title: 'Plan launch', dueDate: '2020-01-03', assigneeId: null };
   await api(path, member.token, 'PUT', edit, 403);
   await api(path, owner.token, 'PUT', edit);
-  const updated = (await api('/tasks', owner.token)).tasks.find(t => t.id === created.id);
+  const updated = (await api('/tasks', owner.token)).tasks.find((t) => t.id === created.id);
   assert.equal(updated.title, edit.title);
   assert.equal(updated.assignee, null);
   assert.equal((await api('/dashboard/metrics', owner.token)).overdueTasks, 1);

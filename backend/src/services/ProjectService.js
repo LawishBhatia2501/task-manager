@@ -14,7 +14,7 @@ class ProjectService {
     const project = await Project.create({
       name,
       adminId: adminUserId,
-      members: []
+      members: [],
     });
 
     return {
@@ -22,7 +22,7 @@ class ProjectService {
       name: project.name,
       adminId: project.adminId,
       members: project.members,
-      createdAt: project.createdAt
+      createdAt: project.createdAt,
     };
   }
 
@@ -69,7 +69,7 @@ class ProjectService {
       userId: user._id,
       name: user.name,
       email: user.email,
-      role: 'Member'
+      role: 'Member',
     };
   }
 
@@ -96,15 +96,22 @@ class ProjectService {
 
   async getUserProjects(userId) {
     const projects = await Project.find({ $or: [{ adminId: userId }, { members: userId }] })
-      .populate('adminId members', 'name email').sort({ createdAt: -1 });
-    return projects.map(project => ({
-      id: project.id, _id: project.id, name: project.name,
+      .populate('adminId members', 'name email')
+      .sort({ createdAt: -1 });
+    return projects.map((project) => ({
+      id: project.id,
+      _id: project.id,
+      name: project.name,
       role: project.adminId._id.equals(userId) ? 'Admin' : 'Member',
-      adminId: project.adminId.id, adminName: project.adminId.name,
-      members: [project.adminId, ...project.members].map(m => ({
-        id: m.id, _id: m.id, name: m.name, email: m.email
+      adminId: project.adminId.id,
+      adminName: project.adminId.name,
+      members: [project.adminId, ...project.members].map((m) => ({
+        id: m.id,
+        _id: m.id,
+        name: m.name,
+        email: m.email,
       })),
-      createdAt: project.createdAt
+      createdAt: project.createdAt,
     }));
   }
 }

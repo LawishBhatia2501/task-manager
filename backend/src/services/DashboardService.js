@@ -12,22 +12,22 @@ class DashboardService {
       totalTasks,
       tasksByStatus,
       tasksByAssignee,
-      overdueTasks
+      overdueTasks,
     };
   }
 
   calculateOverdueTasks(tasks) {
-    return tasks.filter(task => task.isOverdue()).length;
+    return tasks.filter((task) => task.isOverdue()).length;
   }
 
   groupByStatus(tasks) {
     const statusCounts = {
       'To Do': 0,
       'In Progress': 0,
-      'Done': 0
+      Done: 0,
     };
 
-    tasks.forEach(task => {
+    tasks.forEach((task) => {
       if (statusCounts.hasOwnProperty(task.status)) {
         statusCounts[task.status]++;
       }
@@ -39,15 +39,15 @@ class DashboardService {
   groupByAssignee(tasks) {
     const assigneeCounts = {};
 
-    tasks.forEach(task => {
+    tasks.forEach((task) => {
       if (task.assigneeId) {
         const assigneeId = task.assigneeId._id.toString();
         const assigneeName = task.assigneeId.name;
-        
+
         if (!assigneeCounts[assigneeId]) {
           assigneeCounts[assigneeId] = {
             name: assigneeName,
-            count: 0
+            count: 0,
           };
         }
         assigneeCounts[assigneeId].count++;
@@ -55,7 +55,7 @@ class DashboardService {
         if (!assigneeCounts['unassigned']) {
           assigneeCounts['unassigned'] = {
             name: 'Unassigned',
-            count: 0
+            count: 0,
           };
         }
         assigneeCounts['unassigned'].count++;

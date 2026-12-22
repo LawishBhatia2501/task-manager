@@ -24,20 +24,34 @@ async function taskFor(taskId, userId, adminOnly = true) {
 // Personal scope includes managed projects plus assignments in current memberships.
 async function visibleTasks(userId) {
   const projects = await Project.find({ $or: [{ adminId: userId }, { members: userId }] }, 'adminId');
-  const managed = projects.filter(p => p.isAdmin(userId));
-  return Task.find({ $or: [
-    { projectId: { $in: managed.map(p => p.id) } },
-    { projectId: { $in: projects.map(p => p.id) }, assigneeId: userId }
-  ] }).populate('projectId', 'name').populate('assigneeId', 'name email').sort({ createdAt: -1 });
+  const managed = projects.filter((p) => p.isAdmin(userId));
+  return Task.find({
+    $or: [
+      { projectId: { $in: managed.map((p) => p.id) } },
+      { projectId: { $in: projects.map((p) => p.id) }, assigneeId: userId },
+    ],
+  })
+    .populate('projectId', 'name')
+    .populate('assigneeId', 'name email')
+    .sort({ createdAt: -1 });
 }
 
 function present(task) {
   const assignee = task.assigneeId;
   return {
-    id: task.id, _id: task.id, title: task.title, description: task.description,
-    priority: task.priority, dueDate: task.dueDate, createdAt: task.createdAt,
-    status: task.status, projectId: task.projectId._id, project: task.projectId,
-    assignee: assignee ? { id: assignee.id, _id: assignee.id, name: assignee.name, email: assignee.email } : null
+    id: task.id,
+    _id: task.id,
+    title: task.title,
+    description: task.description,
+    priority: task.priority,
+    dueDate: task.dueDate,
+    createdAt: task.createdAt,
+    status: task.status,
+    projectId: task.projectId._id,
+    project: task.projectId,
+    assignee: assignee
+      ? { id: assignee.id, _id: assignee.id, name: assignee.name, email: assignee.email }
+      : null,
   };
 }
 
@@ -61,8 +75,10 @@ module.exports = {
   async list(userId, projectId) {
     if (!projectId) return (await visibleTasks(userId)).map(present);
     await projectFor(projectId, userId);
-    const tasks = await Task.find({ projectId }).populate('projectId', 'name')
-      .populate('assigneeId', 'name email').sort({ createdAt: -1 });
+    const tasks = await Task.find({ projectId })
+      .populate('projectId', 'name')
+      .populate('assigneeId', 'name email')
+      .sort({ createdAt: -1 });
     return tasks.map(present);
   },
   async create(data, userId) {
@@ -92,5 +108,5 @@ module.exports = {
   async remove(id, userId) {
     const { task } = await taskFor(id, userId);
     await task.deleteOne();
-  }
+  },
 };
