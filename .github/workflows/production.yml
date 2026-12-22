@@ -9,11 +9,12 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.deployment_status.state == 'success' &&
-      github.event.deployment.environment == 'Production – task-manager')
+      (github.event.deployment.environment == 'Production – task-manager' ||
+      github.event.deployment.environment == 'Production – task-manager-xky7'))
     runs-on: ubuntu-latest
     timeout-minutes: 4
     env:
-      SITE: https://task-manager-lawish1.vercel.app
+      SITE: ${{ github.event.deployment.environment == 'Production – task-manager-xky7' && 'https://task-manager-xky7.vercel.app' || 'https://task-manager-lawish1.vercel.app' }}
     steps:
       - name: Verify dashboard deep link and JavaScript bundle
         run: |
@@ -24,6 +25,7 @@ jobs:
           curl -fsS --max-time 20 "$SITE$asset" -o app.js
           grep -q TaskFlow app.js
       - name: Verify server configuration and MongoDB readiness
+        if: always()
         run: |
           curl -sS --retry 2 --max-time 20 "$SITE/api/health" -o health.json -w '%{http_code}' > code
           if ! jq -e '.status=="healthy" and .database=="connected"' health.json >/dev/null 2>&1 || ! grep -qx 200 code; then
