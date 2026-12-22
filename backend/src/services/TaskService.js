@@ -1,207 +1,96 @@
 const Task = require('../models/Task');
-const ProjectService = require('./ProjectService');
-const { validateNonEmptyString, validateDate, validatePriority, validateStatus } = require('../utils/validation');
+const Project = require('../models/Project');
+const { AuthorizationError, NotFoundError, ValidationError } = require('../middleware/errorHandler');
 
-class TaskService {
-  async createTask(taskData, requestingUserId) {
-    const { title, description, dueDate, priority, projectId } = taskData;
-
-    if (!validateNonEmptyString(title)) {
-      const error = new Error('Task title is required and cannot be empty');
-      error.name = 'ValidationError';
-      throw error;
-    }
-
-    if (!validatePriority(priority)) {
-      const error = new Error('Priority must be Low, Medium, or High');
-      error.name = 'ValidationError';
-      throw error;
-    }
-
-    const isAdmin = await ProjectService.isAdmin(projectId, requestingUserId);
-    if (!isAdmin) {
-      const error = new Error('Only project admin can create tasks');
-      error.name = 'AuthorizationError';
-      throw error;
-    }
-
-    const task = await Task.create({
-      title,
-      description,
-      dueDate: dueDate ? new Date(dueDate) : undefined,
-      priority,
-      projectId,
-      status: 'To Do'
-    });
-
-    return {
-      id: task._id,
-      title: task.title,
-      description: task.description,
-      dueDate: task.dueDate,
-      priority: task.priority,
-      status: task.status,
-      projectId: task.projectId,
-      assigneeId: task.assigneeId,
-      createdAt: task.createdAt
-    };
+async function projectFor(projectId, userId, adminOnly = false) {
+  const project = await Project.findById(projectId);
+  if (!project) throw new NotFoundError('Project not found');
+  if (!project.hasAccess(userId) || (adminOnly && !project.isAdmin(userId))) {
+    throw new AuthorizationError('You do not have permission for this project');
   }
-
-  async assignTask(taskId, assigneeUserId, requestingUserId) {
-    const task = await Task.findById(taskId);
-    if (!task) {
-      const error = new Error('Task not found');
-      error.name = 'NotFoundError';
-      throw error;
-    }
-
-    const isAdmin = await ProjectService.isAdmin(task.projectId, requestingUserId);
-    if (!isAdmin) {
-      const error = new Error('Only project admin can assign tasks');
-      error.name = 'AuthorizationError';
-      throw error;
-    }
-
-    const hasAccess = await ProjectService.hasAccess(task.projectId, assigneeUserId);
-    if (!hasAccess) {
-      const error = new Error('Assignee must be a member or admin of the project');
-      error.name = 'ValidationError';
-      throw error;
-    }
-
-    task.assigneeId = assigneeUserId;
-    await task.save();
-
-    return {
-      id: task._id,
-      title: task.title,
-      description: task.description,
-      dueDate: task.dueDate,
-      priority: task.priority,
-      status: task.status,
-      projectId: task.projectId,
-      assigneeId: task.assigneeId
-    };
-  }
-
-  async updateTaskStatus(taskId, status, requestingUserId) {
-    if (!validateStatus(status)) {
-      const error = new Error('Status must be To Do, In Progress, or Done');
-      error.name = 'ValidationError';
-      throw error;
-    }
-
-    const task = await Task.findById(taskId);
-    if (!task) {
-      const error = new Error('Task not found');
-      error.name = 'NotFoundError';
-      throw error;
-    }
-
-    const isAdmin = await ProjectService.isAdmin(task.projectId, requestingUserId);
-    const isAssignee = task.assigneeId && task.assigneeId.toString() === requestingUserId.toString();
-
-    if (!isAdmin && !isAssignee) {
-      const error = new Error('Only project admin or task assignee can update task status');
-      error.name = 'AuthorizationError';
-      throw error;
-    }
-
-    task.status = status;
-    await task.save();
-
-    return {
-      id: task._id,
-      title: task.title,
-      description: task.description,
-      dueDate: task.dueDate,
-      priority: task.priority,
-      status: task.status,
-      projectId: task.projectId,
-      assigneeId: task.assigneeId
-    };
-  }
-
-  async deleteTask(taskId, requestingUserId) {
-    const task = await Task.findById(taskId);
-    if (!task) {
-      const error = new Error('Task not found');
-      error.name = 'NotFoundError';
-      throw error;
-    }
-    const isAdmin = await ProjectService.isAdmin(task.projectId, requestingUserId);
-    if (!isAdmin) {
-      const error = new Error('Only project admin can delete tasks');
-      error.name = 'AuthorizationError';
-      throw error;
-    }
-    await Task.findByIdAndDelete(taskId);
-  }
-
-  async getUserTasks(userId) {
-    const adminProjects = await ProjectService.getAdminProjectIds(userId);
-
-    const tasks = await Task.find({
-      $or: [
-        { assigneeId: userId },
-        { projectId: { $in: adminProjects } }
-      ]
-    })
-      .populate('projectId', 'name')
-      .populate('assigneeId', 'name email');
-
-    const seen = new Set();
-    return tasks
-      .filter(task => {
-        const id = task._id.toString();
-        if (seen.has(id)) return false;
-        seen.add(id);
-        return true;
-      })
-      .map(task => ({
-        _id: task._id,
-        id: task._id,
-        title: task.title,
-        description: task.description,
-        dueDate: task.dueDate,
-        priority: task.priority,
-        status: task.status,
-        projectId: task.projectId._id,
-        project: { _id: task.projectId._id, name: task.projectId.name },
-        assignee: task.assigneeId ? {
-          _id: task.assigneeId._id,
-          name: task.assigneeId.name,
-          email: task.assigneeId.email
-        } : null
-      }));
-  }
-
-  async getProjectTasks(projectId, requestingUserId) {
-    const hasAccess = await ProjectService.hasAccess(projectId, requestingUserId);
-    if (!hasAccess) {
-      const error = new Error('You do not have access to this project');
-      error.name = 'AuthorizationError';
-      throw error;
-    }
-
-    const tasks = await Task.find({ projectId })
-      .populate('assigneeId', 'name email');
-
-    return tasks.map(task => ({
-      id: task._id,
-      title: task.title,
-      description: task.description,
-      dueDate: task.dueDate,
-      priority: task.priority,
-      status: task.status,
-      projectId: task.projectId,
-      assignee: task.assigneeId ? {
-        id: task.assigneeId._id,
-        name: task.assigneeId.name,
-        email: task.assigneeId.email
-      } : null
-    }));
-  }
+  return project;
 }
 
-module.exports = new TaskService();
+async function taskFor(taskId, userId, adminOnly = true) {
+  const task = await Task.findById(taskId);
+  if (!task) throw new NotFoundError('Task not found');
+  const project = await projectFor(task.projectId, userId, adminOnly);
+  if (!project.isAdmin(userId) && !task.assigneeId?.equals(userId)) {
+    throw new AuthorizationError('Only the admin or assignee can update status');
+  }
+  return { task, project };
+}
+
+// Personal scope includes managed projects plus assignments in current memberships.
+async function visibleTasks(userId) {
+  const projects = await Project.find({ $or: [{ adminId: userId }, { members: userId }] }, 'adminId');
+  const managed = projects.filter(p => p.isAdmin(userId));
+  return Task.find({ $or: [
+    { projectId: { $in: managed.map(p => p.id) } },
+    { projectId: { $in: projects.map(p => p.id) }, assigneeId: userId }
+  ] }).populate('projectId', 'name').populate('assigneeId', 'name email').sort({ createdAt: -1 });
+}
+
+function present(task) {
+  const assignee = task.assigneeId;
+  return {
+    id: task.id, _id: task.id, title: task.title, description: task.description,
+    priority: task.priority, dueDate: task.dueDate, createdAt: task.createdAt,
+    status: task.status, projectId: task.projectId._id, project: task.projectId,
+    assignee: assignee ? { id: assignee.id, _id: assignee.id, name: assignee.name, email: assignee.email } : null
+  };
+}
+
+function assign(task, project, assigneeId) {
+  if (assigneeId && !project.hasAccess(assigneeId)) {
+    throw new ValidationError('Choose a member of this project');
+  }
+  task.assigneeId = assigneeId || undefined;
+}
+
+function setDetails(task, project, data) {
+  task.title = data.title;
+  task.description = data.description;
+  task.priority = data.priority;
+  task.dueDate = data.dueDate || undefined;
+  if (data.assigneeId !== undefined) assign(task, project, data.assigneeId);
+}
+
+module.exports = {
+  visibleTasks,
+  async list(userId, projectId) {
+    if (!projectId) return (await visibleTasks(userId)).map(present);
+    await projectFor(projectId, userId);
+    const tasks = await Task.find({ projectId }).populate('projectId', 'name')
+      .populate('assigneeId', 'name email').sort({ createdAt: -1 });
+    return tasks.map(present);
+  },
+  async create(data, userId) {
+    const project = await projectFor(data.projectId, userId, true);
+    const task = new Task({ projectId: project.id });
+    setDetails(task, project, data);
+    return task.save();
+  },
+  async edit(id, data, userId) {
+    const { task, project } = await taskFor(id, userId);
+    setDetails(task, project, data);
+    return task.save();
+  },
+  async assign(id, assigneeId, userId) {
+    const { task, project } = await taskFor(id, userId);
+    assign(task, project, assigneeId);
+    return task.save();
+  },
+  async status(id, status, userId) {
+    const { task, project } = await taskFor(id, userId, false);
+    const filter = { _id: task.id };
+    if (!project.isAdmin(userId)) filter.assigneeId = userId;
+    const updated = await Task.findOneAndUpdate(filter, { status }, { new: true, runValidators: true });
+    if (!updated) throw new AuthorizationError('Assignment changed. Refresh and try again.');
+    return updated;
+  },
+  async remove(id, userId) {
+    const { task } = await taskFor(id, userId);
+    await task.deleteOne();
+  }
+};

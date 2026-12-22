@@ -4,12 +4,14 @@ const AuthenticationService = require('../services/AuthenticationService');
 const { authenticateToken } = require('../middleware/auth');
 
 const router = express.Router();
+const { authLimiter } = require('../middleware/security');
+router.use(['/register', '/login'], authLimiter);
 
 router.post('/register',
   [
     body('name').trim().notEmpty().withMessage('Name is required'),
-    body('email').isEmail().withMessage('Invalid email format'),
-    body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters long')
+    body('email').trim().isEmail().withMessage('Invalid email format'),
+    body('password').isString().isLength({ min: 8 }).withMessage('Password must be at least 8 characters long')
   ],
   async (req, res) => {
     try {
@@ -44,11 +46,11 @@ router.post('/register',
         });
       }
 
-      if (error.name === 'ConflictError') {
+      if (error.name === 'ConflictError' || error.code === 11000) {
         return res.status(409).json({
           error: {
             type: 'ConflictError',
-            message: error.message,
+            message: 'Email already registered',
             statusCode: 409
           }
         });
@@ -67,8 +69,8 @@ router.post('/register',
 
 router.post('/login',
   [
-    body('email').isEmail().withMessage('Invalid email format'),
-    body('password').notEmpty().withMessage('Password is required')
+    body('email').trim().isEmail().withMessage('Invalid email format'),
+    body('password').isString().notEmpty().withMessage('Password is required')
   ],
   async (req, res) => {
     try {

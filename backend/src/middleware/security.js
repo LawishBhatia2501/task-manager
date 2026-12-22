@@ -1,5 +1,5 @@
 const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 
 const helmetConfig = helmet({
   contentSecurityPolicy: {
@@ -15,6 +15,7 @@ const helmetConfig = helmet({
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, 
+  skipSuccessfulRequests: true,
   max: process.env.NODE_ENV === 'production' ? 10 : 100, 
   message: {
     error: {
@@ -53,8 +54,8 @@ const getCorsOptions = () => {
   }
 
   const allowedOrigins = process.env.FRONTEND_URL
-    ? process.env.FRONTEND_URL.split(',').map(origin => origin.trim())
-    : ['http://localhost:5173'];
+    ? process.env.FRONTEND_URL.split(',').map(origin => origin.trim().replace(/\/+$/, ''))
+    : ['http://localhost:3001'];
 
   return {
     origin: (origin, callback) => {

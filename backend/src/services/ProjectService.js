@@ -1,3 +1,4 @@
+const Task = require('../models/Task');
 const Project = require('../models/Project');
 const User = require('../models/User');
 const { validateNonEmptyString } = require('../utils/validation');
@@ -58,51 +59,16 @@ class ProjectService {
       throw error;
     }
 
-    project.members.push(user._id);
-    await project.save();
+    const result = await Project.updateOne({ _id: projectId }, { $addToSet: { members: user._id } });
+    if (!result.modifiedCount) {
+      throw Object.assign(new Error('User is already a member'), { name: 'ValidationError' });
+    }
 
     return {
       projectId: project._id,
       userId: user._id,
       name: user.name,
       email: user.email,
-      role: 'Member'
-    };
-  }
-
-  async addMember(projectId, userId, requestingUserId) {
-    const project = await Project.findById(projectId);
-    if (!project) {
-      const error = new Error('Project not found');
-      error.name = 'NotFoundError';
-      throw error;
-    }
-
-    if (!project.isAdmin(requestingUserId)) {
-      const error = new Error('Only project admin can add members');
-      error.name = 'AuthorizationError';
-      throw error;
-    }
-
-    const user = await User.findById(userId);
-    if (!user) {
-      const error = new Error('User not found');
-      error.name = 'NotFoundError';
-      throw error;
-    }
-
-    if (project.isMember(userId)) {
-      const error = new Error('User is already a member of this project');
-      error.name = 'ValidationError';
-      throw error;
-    }
-
-    project.members.push(userId);
-    await project.save();
-
-    return {
-      projectId: project._id,
-      userId: userId,
       role: 'Member'
     };
   }
@@ -121,71 +87,25 @@ class ProjectService {
       throw error;
     }
 
-    project.members = project.members.filter(
-      memberId => memberId.toString() !== userId.toString()
-    );
-    await project.save();
+    if (!project.isMember(userId)) {
+      throw Object.assign(new Error('Member not found'), { name: 'NotFoundError' });
+    }
+    await Project.updateOne({ _id: projectId }, { $pull: { members: userId } });
+    await Task.updateMany({ projectId, assigneeId: userId }, { $unset: { assigneeId: 1 } });
   }
 
   async getUserProjects(userId) {
-    const adminProjects = await Project.find({ adminId: userId })
-      .populate('adminId', 'name email')
-      .populate('members', 'name email');
-
-    const memberProjects = await Project.find({ members: userId })
-      .populate('adminId', 'name email')
-      .populate('members', 'name email');
-
-    const formattedAdminProjects = adminProjects.map(project => {
-      const adminUser = project.adminId;
-      const adminMember = { _id: adminUser._id, id: adminUser._id, name: adminUser.name, email: adminUser.email };
-      const otherMembers = project.members.map(m => ({ _id: m._id, id: m._id, name: m.name, email: m.email }));
-      return {
-        _id: project._id,
-        id: project._id,
-        name: project.name,
-        role: 'Admin',
-        adminId: adminUser._id,
-        adminName: adminUser.name,
-        members: [adminMember, ...otherMembers],
-        createdAt: project.createdAt
-      };
-    });
-
-    const formattedMemberProjects = memberProjects.map(project => {
-      const adminUser = project.adminId;
-      const adminMember = { _id: adminUser._id, id: adminUser._id, name: adminUser.name, email: adminUser.email };
-      const otherMembers = project.members.map(m => ({ _id: m._id, id: m._id, name: m.name, email: m.email }));
-      return {
-        _id: project._id,
-        id: project._id,
-        name: project.name,
-        role: 'Member',
-        adminId: adminUser._id,
-        adminName: adminUser.name,
-        members: [adminMember, ...otherMembers],
-        createdAt: project.createdAt
-      };
-    });
-
-    return [...formattedAdminProjects, ...formattedMemberProjects];
-  }
-
-  async getAdminProjectIds(userId) {
-    const projects = await Project.find({ adminId: userId }, '_id');
-    return projects.map(p => p._id);
-  }
-
-  async isAdmin(projectId, userId) {
-    const project = await Project.findById(projectId);
-    if (!project) return false;
-    return project.isAdmin(userId);
-  }
-
-  async hasAccess(projectId, userId) {
-    const project = await Project.findById(projectId);
-    if (!project) return false;
-    return project.hasAccess(userId);
+    const projects = await Project.find({ $or: [{ adminId: userId }, { members: userId }] })
+      .populate('adminId members', 'name email').sort({ createdAt: -1 });
+    return projects.map(project => ({
+      id: project.id, _id: project.id, name: project.name,
+      role: project.adminId._id.equals(userId) ? 'Admin' : 'Member',
+      adminId: project.adminId.id, adminName: project.adminId.name,
+      members: [project.adminId, ...project.members].map(m => ({
+        id: m.id, _id: m.id, name: m.name, email: m.email
+      })),
+      createdAt: project.createdAt
+    }));
   }
 }
 

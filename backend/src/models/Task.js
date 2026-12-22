@@ -49,9 +49,12 @@ taskSchema.index({ status: 1 });
 taskSchema.index({ dueDate: 1 });
 
 taskSchema.methods.isOverdue = function() {
-  return this.dueDate < new Date() && this.status !== 'Done';
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  return !!this.dueDate && this.dueDate < today && this.status !== 'Done';
 };
 
+taskSchema.set('toJSON', { virtuals: true });
 const Task = mongoose.model('Task', taskSchema);
 
 module.exports = Task;

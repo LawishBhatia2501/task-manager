@@ -1,4 +1,18 @@
-require('dotenv').config();
+const path = require('node:path');
+const { randomBytes } = require('node:crypto');
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
+
+const production = process.env.NODE_ENV === 'production';
+const web = process.argv.includes('--web');
+process.env.MONGODB_URI ||= process.env.MONGO_URL || process.env.MONGODB_URL || '';
+if (production && (!process.env.MONGODB_URI || !process.env.JWT_SECRET)) {
+  throw new Error('Configure MONGODB_URI and JWT_SECRET before starting in production');
+}
+process.env.MONGODB_URI ||= 'mongodb://127.0.0.1:27018/taskflow';
+if (!process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = randomBytes(48).toString('hex');
+  console.warn('Using a temporary development key. Sessions expire when the API restarts.');
+}
 const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
@@ -10,12 +24,12 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(helmetConfig);
-app.use(cors(getCorsOptions()));
+if (!web || process.env.FRONTEND_URL) app.use(cors(getCorsOptions()));
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.use('/api/', apiLimiter);
+
 
 app.get('/api/health', (req, res) => {
   const dbState = mongoose.connection.readyState;
@@ -35,7 +49,8 @@ app.get('/api/health', (req, res) => {
   }
 });
 
-app.get('/', (req, res) => {
+app.use('/api', apiLimiter);
+if (!web) app.get('/', (req, res) => {
   res.json({ message: 'Team Task Manager API' });
 });
 
@@ -48,6 +63,13 @@ app.use('/api/projects', projectRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 
+app.use('/api', (req, res) => res.status(404).json({ error: { message: 'Endpoint not found' } }));
+
+if (web) {
+  const dist = path.resolve(__dirname, '../../frontend/dist');
+  app.use(express.static(dist));
+  app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')));
+}
 app.use(errorHandler);
 
 const startServer = async () => {
@@ -64,7 +86,7 @@ const startServer = async () => {
   }
 };
 
-if (process.env.NODE_ENV !== 'test') {
+if (require.main === module) {
   startServer();
 }
 

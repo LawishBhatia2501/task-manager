@@ -1,281 +1,38 @@
-const express = require('express');
-const { body, param, query, validationResult } = require('express-validator');
-const TaskService = require('../services/TaskService');
+const router = require('express').Router();
+const { body, param, query } = require('express-validator');
+const tasks = require('../services/TaskService');
 const { authenticateToken } = require('../middleware/auth');
-
-const router = express.Router();
+const { validateRequest } = require('../middleware/validation');
 
 router.use(authenticateToken);
+const taskId = param('taskId').isMongoId().withMessage('Invalid task ID');
+const assignee = () => body('assigneeId').if(value => value !== null).isMongoId().withMessage('Invalid assignee ID');
+const details = [
+  body('title').isString().trim().notEmpty().withMessage('Enter a task title'),
+  body('description').optional().isString().trim(),
+  body('dueDate').optional({ checkFalsy: true }).isISO8601({ strict: true }).withMessage('Enter a valid due date'),
+  body('priority').isIn(['Low', 'Medium', 'High']).withMessage('Invalid priority'),
+  assignee().optional()
+];
+const handle = fn => (req, res, next) => fn(req, res).catch(next);
 
-router.post('/',
-  [
-    body('title').trim().notEmpty().withMessage('Task title is required'),
-    body('description').optional().trim(),
-    body('dueDate').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('Due date must be in ISO 8601 format'),
-    body('priority').isIn(['Low', 'Medium', 'High']).withMessage('Priority must be Low, Medium, or High'),
-    body('projectId').isMongoId().withMessage('Invalid project ID')
-  ],
-  async (req, res) => {
-    try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({
-          error: {
-            type: 'ValidationError',
-            message: 'Validation failed',
-            errors: errors.array().map(err => ({
-              field: err.path,
-              message: err.msg
-            })),
-            statusCode: 400
-          }
-        });
-      }
-
-      const task = await TaskService.createTask(req.body, req.user.id);
-
-      res.status(201).json({ task });
-    } catch (error) {
-      if (error.name === 'ValidationError') {
-        return res.status(400).json({
-          error: {
-            type: 'ValidationError',
-            message: error.message,
-            statusCode: 400
-          }
-        });
-      }
-
-      if (error.name === 'AuthorizationError') {
-        return res.status(403).json({
-          error: {
-            type: 'AuthorizationError',
-            message: error.message,
-            statusCode: 403
-          }
-        });
-      }
-
-      res.status(500).json({
-        error: {
-          type: 'ServerError',
-          message: 'Internal server error',
-          statusCode: 500
-        }
-      });
-    }
-  }
-);
-
-router.get('/',
-  [
-    query('projectId').optional().isMongoId().withMessage('Invalid project ID')
-  ],
-  async (req, res) => {
-    try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({
-          error: {
-            type: 'ValidationError',
-            message: 'Validation failed',
-            errors: errors.array().map(err => ({
-              field: err.path,
-              message: err.msg
-            })),
-            statusCode: 400
-          }
-        });
-      }
-
-      const { projectId } = req.query;
-
-      let tasks;
-      if (projectId) {
-        tasks = await TaskService.getProjectTasks(projectId, req.user.id);
-      } else {
-        tasks = await TaskService.getUserTasks(req.user.id);
-      }
-
-      res.status(200).json({ tasks });
-    } catch (error) {
-      if (error.name === 'AuthorizationError') {
-        return res.status(403).json({
-          error: {
-            type: 'AuthorizationError',
-            message: error.message,
-            statusCode: 403
-          }
-        });
-      }
-
-      res.status(500).json({
-        error: {
-          type: 'ServerError',
-          message: 'Internal server error',
-          statusCode: 500
-        }
-      });
-    }
-  }
-);
-
-router.put('/:taskId/assign',
-  [
-    param('taskId').isMongoId().withMessage('Invalid task ID'),
-    body('assigneeId').isMongoId().withMessage('Invalid assignee ID')
-  ],
-  async (req, res) => {
-    try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({
-          error: {
-            type: 'ValidationError',
-            message: 'Validation failed',
-            errors: errors.array().map(err => ({
-              field: err.path,
-              message: err.msg
-            })),
-            statusCode: 400
-          }
-        });
-      }
-
-      const { taskId } = req.params;
-      const { assigneeId } = req.body;
-
-      const task = await TaskService.assignTask(taskId, assigneeId, req.user.id);
-
-      res.status(200).json({ task });
-    } catch (error) {
-      if (error.name === 'ValidationError') {
-        return res.status(400).json({
-          error: {
-            type: 'ValidationError',
-            message: error.message,
-            statusCode: 400
-          }
-        });
-      }
-
-      if (error.name === 'AuthorizationError') {
-        return res.status(403).json({
-          error: {
-            type: 'AuthorizationError',
-            message: error.message,
-            statusCode: 403
-          }
-        });
-      }
-
-      if (error.name === 'NotFoundError') {
-        return res.status(404).json({
-          error: {
-            type: 'NotFoundError',
-            message: error.message,
-            statusCode: 404
-          }
-        });
-      }
-
-      res.status(500).json({
-        error: {
-          type: 'ServerError',
-          message: 'Internal server error',
-          statusCode: 500
-        }
-      });
-    }
-  }
-);
-
-router.put('/:taskId/status',
-  [
-    param('taskId').isMongoId().withMessage('Invalid task ID'),
-    body('status').isIn(['To Do', 'In Progress', 'Done']).withMessage('Status must be To Do, In Progress, or Done')
-  ],
-  async (req, res) => {
-    try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({
-          error: {
-            type: 'ValidationError',
-            message: 'Validation failed',
-            errors: errors.array().map(err => ({
-              field: err.path,
-              message: err.msg
-            })),
-            statusCode: 400
-          }
-        });
-      }
-
-      const { taskId } = req.params;
-      const { status } = req.body;
-
-      const task = await TaskService.updateTaskStatus(taskId, status, req.user.id);
-
-      res.status(200).json({ task });
-    } catch (error) {
-      if (error.name === 'ValidationError') {
-        return res.status(400).json({
-          error: {
-            type: 'ValidationError',
-            message: error.message,
-            statusCode: 400
-          }
-        });
-      }
-
-      if (error.name === 'AuthorizationError') {
-        return res.status(403).json({
-          error: {
-            type: 'AuthorizationError',
-            message: error.message,
-            statusCode: 403
-          }
-        });
-      }
-
-      if (error.name === 'NotFoundError') {
-        return res.status(404).json({
-          error: {
-            type: 'NotFoundError',
-            message: error.message,
-            statusCode: 404
-          }
-        });
-      }
-
-      res.status(500).json({
-        error: {
-          type: 'ServerError',
-          message: 'Internal server error',
-          statusCode: 500
-        }
-      });
-    }
-  }
-);
-
-router.delete('/:taskId',
-  [param('taskId').isMongoId().withMessage('Invalid task ID')],
-  async (req, res) => {
-    try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ error: { type: 'ValidationError', message: 'Validation failed', statusCode: 400 } });
-      }
-      await TaskService.deleteTask(req.params.taskId, req.user.id);
-      res.status(200).json({ message: 'Task deleted successfully' });
-    } catch (error) {
-      if (error.name === 'AuthorizationError') return res.status(403).json({ error: { type: 'AuthorizationError', message: error.message, statusCode: 403 } });
-      if (error.name === 'NotFoundError') return res.status(404).json({ error: { type: 'NotFoundError', message: error.message, statusCode: 404 } });
-      res.status(500).json({ error: { type: 'ServerError', message: 'Internal server error', statusCode: 500 } });
-    }
-  }
-);
-
+router.get('/', validateRequest([query('projectId').optional().isMongoId()]), handle(async (req, res) => {
+  res.json({ tasks: await tasks.list(req.user.id, req.query.projectId) });
+}));
+router.post('/', validateRequest([...details, body('projectId').isMongoId()]), handle(async (req, res) => {
+  res.status(201).json({ task: await tasks.create(req.body, req.user.id) });
+}));
+router.put('/:taskId', validateRequest([taskId, ...details]), handle(async (req, res) => {
+  res.json({ task: await tasks.edit(req.params.taskId, req.body, req.user.id) });
+}));
+router.put('/:taskId/assign', validateRequest([taskId, assignee()]), handle(async (req, res) => {
+  res.json({ task: await tasks.assign(req.params.taskId, req.body.assigneeId, req.user.id) });
+}));
+router.put('/:taskId/status', validateRequest([taskId, body('status').isIn(['To Do', 'In Progress', 'Done'])]), handle(async (req, res) => {
+  res.json({ task: await tasks.status(req.params.taskId, req.body.status, req.user.id) });
+}));
+router.delete('/:taskId', validateRequest([taskId]), handle(async (req, res) => {
+  await tasks.remove(req.params.taskId, req.user.id);
+  res.json({ message: 'Task deleted successfully' });
+}));
 module.exports = router;

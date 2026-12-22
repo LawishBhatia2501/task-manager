@@ -1,0 +1,12 @@
+{
+  "name": "taskflow",
+  "private": true,
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "setup": "npm ci --prefix backend && npm ci --prefix frontend --include=dev",
+    "build": "npm run build --prefix frontend",
+    "start": "node backend/src/server.js --web",
+    "test": "npm test --prefix backend",
+    "e2e": "npm run e2e --prefix frontend"
+  }
+}

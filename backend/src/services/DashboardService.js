@@ -1,28 +1,8 @@
-const Task = require('../models/Task');
-const Project = require('../models/Project');
+const { visibleTasks } = require('./TaskService');
 
 class DashboardService {
   async getDashboardMetrics(userId) {
-    const adminProjects = await Project.find({ adminId: userId });
-    const adminProjectIds = adminProjects.map(p => p._id);
-
-    const memberProjects = await Project.find({ members: userId });
-    const memberProjectIds = memberProjects.map(p => p._id);
-
-    let tasks;
-    if (adminProjectIds.length > 0) {
-      tasks = await Task.find({ projectId: { $in: adminProjectIds } })
-        .populate('assigneeId', 'name email');
-    } else if (memberProjectIds.length > 0) {
-      tasks = await Task.find({ 
-        assigneeId: userId,
-        projectId: { $in: memberProjectIds }
-      })
-        .populate('assigneeId', 'name email');
-    } else {
-      tasks = [];
-    }
-
+    const tasks = await visibleTasks(userId);
     const totalTasks = tasks.length;
     const tasksByStatus = this.groupByStatus(tasks);
     const tasksByAssignee = this.groupByAssignee(tasks);
@@ -37,10 +17,7 @@ class DashboardService {
   }
 
   calculateOverdueTasks(tasks) {
-    const now = new Date();
-    return tasks.filter(task => {
-      return task.dueDate < now && task.status !== 'Done';
-    }).length;
+    return tasks.filter(task => task.isOverdue()).length;
   }
 
   groupByStatus(tasks) {
