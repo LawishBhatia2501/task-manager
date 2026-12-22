@@ -2,7 +2,8 @@ const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { once } = require('node:events');
-const mongoose = require('mongoose');
+const staged = process.env.TEST_STAGED_API === '1';
+const mongoose = staged ? require('../../frontend/server-build/node_modules/mongoose') : require('mongoose');
 
 process.env.VERCEL = '1';
 process.env.NODE_ENV = 'production';
@@ -10,7 +11,7 @@ process.env.FRONTEND_URL = '';
 const name = 'taskflow_function_' + randomUUID();
 process.env.MONGODB_URI = 'mongodb://127.0.0.1:27018/' + name;
 process.env.JWT_SECRET = randomUUID();
-const app = require('../../api/server');
+const app = staged ? require('../../frontend/api/server.js').default : require('../../api/server');
 const server = app.listen(0, '127.0.0.1');
 
 after(async () => {
@@ -19,9 +20,8 @@ after(async () => {
   await mongoose.disconnect();
 });
 
-test('Vercel entry points serve concurrent cold requests and authenticated writes', async () => {
+test('Vercel entry point serves concurrent cold requests and authenticated writes', async () => {
   if (!server.listening) await once(server, 'listening');
-  assert.equal((await import('../../frontend/api/server.js')).default, app);
   const url = 'http://127.0.0.1:' + server.address().port + '/api';
   const secret = process.env.JWT_SECRET;
   delete process.env.JWT_SECRET;

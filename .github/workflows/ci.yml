@@ -26,6 +26,10 @@ jobs:
       - run: npm run setup
       - run: npm test
       - run: npm run build
+      - name: Test packaged frontend-root Vercel function
+        run: |
+          node frontend/scripts/stage-api.js
+          TEST_STAGED_API=1 node --test backend/test/vercel.test.js
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
       - run: npm run e2e

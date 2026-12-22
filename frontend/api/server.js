@@ -1,3 +1,2 @@
-// Also support existing Vercel projects rooted in frontend/.
-import app from '../../backend/src/server.js';
+import app from '../server-build/src/server.js';
 export default app;
