@@ -6,12 +6,14 @@
 [![CI](https://github.com/LawishBhatia2501/task-manager/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LawishBhatia2501/task-manager/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-5749dc)](LICENSE)
 
-[Quick start](#quick-start) · [Screenshots](#screenshots) · [API](#api) · [Testing](#testing) · [Deployment](#deployment)
+**[Open TaskFlow](https://taskflow-lawish.vercel.app/login)** · [Quick start](#quick-start) · [Screenshots](#screenshots) · [API](#api) · [Testing](#testing) · [Deployment](#deployment)
 </div>
 
 ![TaskFlow dashboard with upcoming work, priority, due dates, completion and workload](docs/dashboard.png)
 
 ## How it works
+
+[Create an account](https://taskflow-lawish.vercel.app/register) to start with an empty workspace. The hosted app stores projects and tasks in Neon PostgreSQL. The screenshots show sample data.
 
 A designer can manage a website launch while working on someone else's mobile app. **My tasks** brings both roles together. The dashboard uses the same [task visibility rules](backend/src/services/TaskService.js), so its counts match the list.
 
@@ -78,7 +80,7 @@ Send JSON and include `Authorization: Bearer <token>` on protected routes. Regis
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/health` | MongoDB readiness |
+| GET | `/api/health` | Database readiness |
 | POST | `/api/auth/register`, `/api/auth/login` | Create an account or sign in |
 | GET | `/api/auth/me` | Current user |
 | GET, POST | `/api/projects` | List projects or create one |
@@ -91,7 +93,7 @@ Send JSON and include `Authorization: Bearer <token>` on protected routes. Regis
 
 ## Testing
 
-Start the Compose database first. The suites use temporary databases and clean them up after each run.
+Start the Compose database first. By default the suites use temporary MongoDB databases and clean them up after each run. [CI](.github/workflows/ci.yml) also runs the API and browser suites on PostgreSQL. To repeat those runs locally, give each suite a separate, empty database via `TEST_POSTGRES_URL`. Use disposable databases because the tests write fixtures.
 
 ```sh
 npm test
@@ -110,13 +112,18 @@ npm run e2e
 
 Use the repository root with the **Other** preset and keep the build settings in [vercel.json](vercel.json). The React bundle and Express function share one origin. The frontend uses `/api` by default. For projects rooted in `frontend/`, enable source files outside the root directory. If the backend directory is missing, the build uses the matching public Git commit identified by `VERCEL_GIT_COMMIT_SHA`.
 
-In Vercel project settings, add a persistent `MONGODB_URI` for a hosted MongoDB database and a strong random `JWT_SECRET` for Production. Leave `VITE_API_URL` and `FRONTEND_URL` unset for a single origin. Redeploy after changing environment variables. Keep preview databases and secrets separate from production.
+Set a strong random `JWT_SECRET` for production. Choose one database in the Vercel project settings.
+
+- **PostgreSQL** · Connect Neon and set the pooled connection string as `DATABASE_URL`. The [storage adapter](backend/src/config/postgres.js) creates its table and indexes on first use. It stores records as JSONB and evaluates some filters in Node.js, so large workspaces may need additional SQL indexes and query changes.
+- **MongoDB** · Set `MONGODB_URI` to a hosted MongoDB connection string. An explicit MongoDB connection takes precedence over `DATABASE_URL`.
+
+Switching databases does not migrate data. Leave `VITE_API_URL` and `FRONTEND_URL` unset for a single origin. Redeploy after changing environment variables. Keep preview databases and secrets separate from production.
 
 The [production smoke test](.github/workflows/production.yml) checks the dashboard route, compiled bundle, database health, and anonymous access restrictions after each linked production deployment. It can also be run manually from GitHub Actions.
 
 ### Node service
 
-For a single Node service, use the repository root, build with `npm run setup && npm run build` and start with `npm start`. Set `NODE_ENV=production`, a private `JWT_SECRET` and a persistent `MONGODB_URI`. The server also accepts Railway's `MONGO_URL` and the host's `PORT`. Use HTTPS and configure the health check at `/api/health`.
+For a single Node service, use the repository root, build with `npm run setup && npm run build` and start with `npm start`. Set `NODE_ENV=production`, a private `JWT_SECRET` and either `DATABASE_URL` for PostgreSQL or `MONGODB_URI` for MongoDB. The server also accepts Railway's `MONGO_URL` and the host's `PORT`. Use HTTPS and configure the health check at `/api/health`.
 
 For separate services, set `VITE_API_URL` to the full backend URL including `/api` **before building** the frontend. Set `FRONTEND_URL` to the frontend origin on the backend. Keep database credentials and signing keys out of the client.
 
