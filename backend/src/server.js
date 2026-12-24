@@ -6,10 +6,11 @@ const onVercel = process.env.VERCEL === '1';
 const production = onVercel || process.env.NODE_ENV === 'production';
 const web = process.argv.includes('--web');
 process.env.MONGODB_URI ||= process.env.MONGO_URL || process.env.MONGODB_URL || '';
-if (production && !onVercel && (!process.env.MONGODB_URI || !process.env.JWT_SECRET)) {
-  throw new Error('Configure MONGODB_URI and JWT_SECRET before starting in production');
+const postgres = !process.env.MONGODB_URI && !!process.env.DATABASE_URL;
+if (production && !onVercel && ((!postgres && !process.env.MONGODB_URI) || !process.env.JWT_SECRET)) {
+  throw new Error('Configure MONGODB_URI or DATABASE_URL and JWT_SECRET before starting in production');
 }
-if (!production) process.env.MONGODB_URI ||= 'mongodb://127.0.0.1:27018/taskflow';
+if (!production && !postgres) process.env.MONGODB_URI ||= 'mongodb://127.0.0.1:27018/taskflow';
 if (!production && !process.env.JWT_SECRET) {
   process.env.JWT_SECRET = randomBytes(48).toString('hex');
   console.warn('Using a temporary development key. Sessions expire when the API restarts.');
@@ -31,7 +32,7 @@ if (onVercel) {
   app.set('trust proxy', 1);
   app.use('/api', async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
-    if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) {
+    if ((!postgres && !process.env.MONGODB_URI) || !process.env.JWT_SECRET) {
       return res
         .status(503)
         .json({ status: 'unhealthy', error: { message: 'Server configuration incomplete' } });
@@ -39,7 +40,7 @@ if (onVercel) {
     try {
       await connectDatabase();
     } catch (error) {
-      console.error('MongoDB unavailable:', error.name);
+      console.error('Database unavailable:', error.name);
       return res.status(503).json({ status: 'unhealthy', error: { message: 'Database unavailable' } });
     }
     next();
@@ -49,10 +50,12 @@ if (onVercel) {
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.get('/api/health', (req, res) => {
-  const dbState = mongoose.connection.readyState;
+app.get('/api/health', async (req, res) => {
+  const ready = postgres
+    ? await require('./config/postgres').postgresReady()
+    : mongoose.connection.readyState === 1;
 
-  if (dbState === 1) {
+  if (ready) {
     res.status(200).json({
       status: 'healthy',
       timestamp: new Date().toISOString(),
@@ -100,7 +103,7 @@ const startServer = async () => {
       console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
     });
   } catch (error) {
-    console.error('Failed to start server. Check MongoDB connectivity:', error.name);
+    console.error('Failed to start server. Check database connectivity:', error.name);
     process.exit(1);
   }
 };

@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     env:
-      SITE: ${{ github.event.deployment.environment == 'Production – task-manager-xky7' && 'https://task-manager-xky7.vercel.app' || 'https://task-manager-lawish1.vercel.app' }}
+      SITE: ${{ github.event.deployment.environment == 'Production – task-manager-xky7' && 'https://task-manager-xky7.vercel.app' || 'https://taskflow-lawish.vercel.app' }}
     steps:
       - name: Verify dashboard deep link and JavaScript bundle
         run: |
@@ -24,15 +24,15 @@ jobs:
           test -n "$asset"
           curl -fsS --max-time 20 "$SITE$asset" -o app.js
           grep -q TaskFlow app.js
-      - name: Verify server configuration and MongoDB readiness
+      - name: Verify server configuration and database readiness
         if: always()
         run: |
           curl -sS --retry 2 --max-time 20 "$SITE/api/health" -o health.json -w '%{http_code}' > code
           if ! jq -e '.status=="healthy" and .database=="connected"' health.json >/dev/null 2>&1 || ! grep -qx 200 code; then
             if grep -q 'Server configuration incomplete' health.json; then
-              echo "::error::Check production MONGODB_URI and JWT_SECRET in Vercel."
+              echo "::error::Check production MONGODB_URI or DATABASE_URL, and JWT_SECRET in Vercel."
             elif grep -q 'Database unavailable' health.json; then
-              echo "::error::Check MongoDB connectivity from the Vercel function."
+              echo "::error::Check database connectivity from the Vercel function."
             else
               echo "::error::Expected healthy API response. HTTP $(cat code)."
             fi

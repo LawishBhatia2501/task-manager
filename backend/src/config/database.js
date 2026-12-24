@@ -4,6 +4,8 @@ const mongoose = require('mongoose');
 // attempt must not leave a rejected promise cached for later requests.
 let connecting;
 async function connectDatabase() {
+  if (!process.env.MONGODB_URI && process.env.DATABASE_URL)
+    return require('./postgres').connectPostgres();
   if (mongoose.connection.readyState === 1) return;
   if (!connecting) {
     connecting = mongoose
@@ -21,4 +23,9 @@ async function connectDatabase() {
   await connecting;
 }
 
-module.exports = { connectDatabase, closeDatabase: () => mongoose.disconnect() };
+async function closeDatabase() {
+  if (!process.env.MONGODB_URI && process.env.DATABASE_URL) return require('./postgres').closePostgres();
+  await mongoose.disconnect();
+}
+
+module.exports = { connectDatabase, closeDatabase };

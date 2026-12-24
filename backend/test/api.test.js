@@ -6,6 +6,10 @@ const mongoose = require('mongoose');
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = randomUUID();
+if (process.env.TEST_POSTGRES_URL) {
+  process.env.DATABASE_URL = process.env.TEST_POSTGRES_URL;
+  process.env.MONGODB_URI = '';
+}
 const app = require('../src/server');
 const dbName = 'taskflow_test_' + randomUUID();
 let server, owner, member, project, task;
@@ -24,10 +28,12 @@ async function api(path, token, method = 'GET', body, status = 200) {
 const credentials = (name) => ({ name, email: name + '@example.org', password: 'test-only-password' });
 
 before(async () => {
-  await mongoose.connect(process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27018', {
-    dbName,
-    serverSelectionTimeoutMS: 5000,
-  });
+  if (process.env.TEST_POSTGRES_URL) await require('../src/config/database').connectDatabase();
+  else
+    await mongoose.connect(process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27018', {
+      dbName,
+      serverSelectionTimeoutMS: 5000,
+    });
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   owner = await api('/auth/register', null, 'POST', credentials('Alex'), 201);
@@ -60,6 +66,7 @@ before(async () => {
 });
 after(async () => {
   server?.close();
+  if (process.env.TEST_POSTGRES_URL) await require('../src/config/postgres').closePostgres();
   if (mongoose.connection.name === dbName && mongoose.connection.readyState === 1)
     await mongoose.connection.dropDatabase();
   await mongoose.disconnect();

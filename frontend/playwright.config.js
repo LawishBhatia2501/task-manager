@@ -9,7 +9,7 @@ export default defineConfig({
   testDir: 'e2e',
   workers: 1,
   timeout: 45000,
-  globalTeardown: './e2e/cleanup.js',
+  globalTeardown: process.env.TEST_POSTGRES_URL ? undefined : './e2e/cleanup.js',
   use: {
     baseURL,
     actionTimeout: 6000,
@@ -21,7 +21,8 @@ export default defineConfig({
     env: {
       PORT: '4312',
       NODE_ENV: 'test',
-      MONGODB_URI: 'mongodb://127.0.0.1:27018/' + db,
+      MONGODB_URI: process.env.TEST_POSTGRES_URL ? '' : 'mongodb://127.0.0.1:27018/' + db,
+      DATABASE_URL: process.env.TEST_POSTGRES_URL || '',
       JWT_SECRET: randomUUID(),
     },
   },
