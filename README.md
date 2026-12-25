@@ -11,11 +11,11 @@
 
 ![TaskFlow dashboard with upcoming work, priority, due dates, completion and workload](docs/dashboard.png)
 
-## How it works
+## About the project
+
+TaskFlow helps teams assign work and track deadlines across projects. **My tasks** brings your assignments into one list, and the dashboard uses the same [visibility rules](backend/src/services/TaskService.js) to show what needs attention.
 
 [Create an account](https://taskflow-lawish.vercel.app/register) to start with an empty workspace. The hosted app stores projects and tasks in Neon PostgreSQL. The screenshots show sample data.
-
-A designer can manage a website launch while working on someone else's mobile app. **My tasks** brings both roles together. The dashboard uses the same [task visibility rules](backend/src/services/TaskService.js), so its counts match the list.
 
 - **Dashboard** shows upcoming work, overdue items, completion percentage, and tasks per assignee. Select a metric to open its filtered list.
 - **Projects** lets an admin add registered teammates by email, assign work, and remove members. Removing a member clears their assignments without deleting the tasks.
